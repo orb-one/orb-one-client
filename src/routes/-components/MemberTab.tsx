@@ -89,7 +89,9 @@ export function MemberTab({ groupId }: MemberTabProps) {
     onSuccess: (data) => {
       alert(copy.members.renameSuccess.replace('{name}', () => data.name))
       setIsEditNameModalOpen(false)
-      void queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+      void queryClient.invalidateQueries({
+        queryKey: groupQueryKeys.byGroup(groupId),
+      })
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
     },
     onError: (error) => {
@@ -141,7 +143,9 @@ export function MemberTab({ groupId }: MemberTabProps) {
         ),
       )
       setSelectedMember(null)
-      void queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+      void queryClient.invalidateQueries({
+        queryKey: groupQueryKeys.byGroup(groupId),
+      })
     },
     onError: (error) => {
       alert(getAuthErrorMessage(error, locale, copy.members.kickError))

@@ -270,10 +270,13 @@ for (const reuseAccount of [false, true]) {
   })
 }
 
-test('clears full emails in both tabs while ownership is being refreshed', async ({
+test('clears full emails in both tabs when transferring ownership from an uppercase UUID URL', async ({
   page,
   context,
 }) => {
+  const groupId = '127bc576-78c5-4681-b51d-7b1674bfa5e9'
+  const transferPath = `/groups/${groupId.toUpperCase()}`
+  const canonicalPath = `/groups/${groupId}`
   let transferred = false
   let releaseResponse: () => void = () => undefined
   const pending = new Promise<void>((resolve) => {
@@ -293,27 +296,31 @@ test('clears full emails in both tabs while ownership is being refreshed', async
       json: { token: 'member-csrf', headerName: 'X-XSRF-TOKEN' },
     }),
   )
-  await context.route(apiUrl(groupPath), async (route) => {
-    if (transferred) await pending
-    await route.fulfill({
-      json: {
-        groupId: 'member-order-group',
-        groupName: '권한 전환 검증',
-        members: transferred
-          ? members.map((member) => ({
-              ...member,
-              role: member.userId === 'member-id' ? 'OWNER' : 'MEMBER',
-              email: member.email.replace(/^(.{2})[^@]*@/, '$1***@'),
-            }))
-          : members,
-      },
-    })
-  })
-  await context.route(apiUrl(`${groupPath}/owner`), (route) => {
+  const detailUrls = [apiUrl(transferPath), apiUrl(canonicalPath)]
+  await context.route(
+    (url) => detailUrls.includes(url.href),
+    async (route) => {
+      if (transferred) await pending
+      await route.fulfill({
+        json: {
+          groupId,
+          groupName: '권한 전환 검증',
+          members: transferred
+            ? members.map((member) => ({
+                ...member,
+                role: member.userId === 'member-id' ? 'OWNER' : 'MEMBER',
+                email: member.email.replace(/^(.{2})[^@]*@/, '$1***@'),
+              }))
+            : members,
+        },
+      })
+    },
+  )
+  await context.route(apiUrl(`${transferPath}/owner`), (route) => {
     transferred = true
     return route.fulfill({
       json: {
-        groupId: 'member-order-group',
+        groupId,
         previousOwnerId: 'group-owner',
         newOwnerId: 'member-id',
         message: 'ok',
@@ -322,7 +329,8 @@ test('clears full emails in both tabs while ownership is being refreshed', async
   })
   const tabs = [page, await context.newPage()]
   for (const tab of tabs) {
-    await tab.goto(`${groupPath}?tab=members`)
+    const path = tab === page ? transferPath : canonicalPath
+    await tab.goto(`${path}?tab=members`)
     await tab.getByText('member@example.com').click()
     await expect(tab.getByText('선택됨')).toBeVisible()
   }

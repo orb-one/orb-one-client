@@ -4,8 +4,10 @@ import { getGroup } from '@/lib/api/groups'
 
 export const groupQueryKeys = {
   all: ['group'] as const,
+  byGroup: (groupId: string) =>
+    [...groupQueryKeys.all, groupId.toLowerCase()] as const,
   detail: (groupId: string, userId: string | null | undefined) =>
-    [...groupQueryKeys.all, groupId, userId ?? null] as const,
+    [...groupQueryKeys.byGroup(groupId), userId ?? null] as const,
 }
 
 /** userId별로 그룹 캐시를 분리해 계정 간 이메일 노출을 막는다. */
