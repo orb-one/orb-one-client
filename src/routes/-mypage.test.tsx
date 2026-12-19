@@ -257,6 +257,9 @@ it('signs out and redirects after changing the password', async () => {
     email: 'user@example.com',
     nickname: 'orb-user',
   })
+  queryClient.setQueryData(['group', 'group-1', 'user-1'], {
+    members: [{ email: 'owner@example.com' }],
+  })
 
   await fillPasswordChangeForm()
   await userEvent.click(screen.getByRole('button', { name: '비밀번호 변경' }))
@@ -265,6 +268,9 @@ it('signs out and redirects after changing the password', async () => {
     expect(logoutAccount).toHaveBeenCalledOnce()
   })
   expect(queryClient.getQueryData(currentUserQueryKey)).toBeNull()
+  expect(
+    queryClient.getQueryData(['group', 'group-1', 'user-1']),
+  ).toBeUndefined()
   expect(navigate).toHaveBeenCalledWith({
     to: '/login',
     replace: true,

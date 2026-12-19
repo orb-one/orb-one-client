@@ -72,16 +72,19 @@ export const mockGroupDetails: Record<string, GroupDetailResponse> = {
       {
         userId: '3f2504e0-4f89-11d3-9a0c-0305e82c3301',
         nickname: '소현',
+        email: 'sohyun@example.com',
         role: 'OWNER',
       },
       {
         userId: 'a0e2d4de-b268-44b1-bf8a-fb49d725deb4',
         nickname: 'userB',
+        email: 'user-b@example.com',
         role: 'MEMBER',
       },
       {
         userId: 'c7b5e821-391a-4d44-88a2-97fcb08215aa',
         nickname: 'userC',
+        email: 'user-c@example.com',
         role: 'MEMBER',
       },
     ],
@@ -93,11 +96,13 @@ export const mockGroupDetails: Record<string, GroupDetailResponse> = {
       {
         userId: 'a0e2d4de-b268-44b1-bf8a-fb49d725deb4',
         nickname: 'userA',
+        email: 'user-a@example.com',
         role: 'OWNER',
       },
       {
         userId: '3f2504e0-4f89-11d3-9a0c-0305e82c3301',
         nickname: '소현',
+        email: 'sohyun@example.com',
         role: 'MEMBER',
       },
     ],

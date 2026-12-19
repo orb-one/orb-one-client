@@ -23,6 +23,8 @@ import {
   currentUserQueryOptions,
 } from '@/lib/auth/auth-queries'
 import { signOutMockUser } from '@/lib/auth/mock-auth-session'
+import { notifySessionChange } from '@/lib/auth/session-sync'
+import { clearGroupQueries } from '@/lib/groups/group-queries'
 import { useI18n, useTranslations } from '@/lib/i18n/use-translations'
 
 const logoutErrorToastId = 'auth.logout.error'
@@ -85,7 +87,9 @@ function RootAuthNav() {
     // 실제 로그아웃 성공 후 /users/me mock도 비로그인 상태로 맞춘다.
     await signOutMockUser()
     dismissLogoutErrorToast()
+    clearGroupQueries(queryClient)
     queryClient.setQueryData(currentUserQueryKey, null)
+    notifySessionChange(queryClient, 'signed-out')
     void navigate({ to: '/' })
   }
 
@@ -114,7 +118,11 @@ function RootAuthNav() {
     return (
       <HStack role="status" aria-live="polite" gap={2} vAlign="center">
         <RootPrimaryLinks />
-        <Skeleton width={96} height={32} radius="rounded" />
+        <Skeleton
+          width="calc(2 * var(--spacing-12))"
+          height="var(--size-element-md)"
+          radius="rounded"
+        />
         <VisuallyHidden>{copy.loadingUser}</VisuallyHidden>
       </HStack>
     )
@@ -167,14 +175,14 @@ function RootAuthNav() {
     <HStack gap={2} vAlign="center">
       <RootPrimaryLinks />
       <Button label={copy.login} href="/login" size="sm" variant="ghost" />
-      <span className="hidden md:inline-flex">
+      <HStack className="hidden md:flex">
         <Button
           label={copy.register}
           href="/register"
           size="sm"
           variant="primary"
         />
-      </span>
+      </HStack>
     </HStack>
   )
 }
@@ -184,16 +192,16 @@ function RootPrimaryLinks() {
 
   return (
     <>
-      <span className="hidden md:inline-flex">
+      <HStack className="hidden md:flex">
         <Link href="/solutions" isStandalone>
           {copy.solutions}
         </Link>
-      </span>
-      <span className="hidden md:inline-flex">
+      </HStack>
+      <HStack className="hidden md:flex">
         <Link href="/groups" isStandalone>
           {copy.groups}
         </Link>
-      </span>
+      </HStack>
     </>
   )
 }

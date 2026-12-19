@@ -20,8 +20,11 @@ import { Calendar, Layers, Plus, UserCheck, Users } from 'lucide-react'
 import { useState } from 'react'
 
 import { AuthSessionExpiredError } from '@/lib/api/client'
-import { createGroup, getGroup, getGroups, joinGroup } from '@/lib/api/groups'
+import { createGroup, getGroups, joinGroup } from '@/lib/api/groups'
 import type { GroupSummary } from '@/lib/api/groups'
+import { currentUserQueryOptions } from '@/lib/auth/auth-queries'
+import { getAuthErrorMessage } from '@/lib/auth/auth-errors'
+import { groupQueryOptions } from '@/lib/groups/group-queries'
 import { useI18n } from '@/lib/i18n/use-translations'
 
 export const Route = createFileRoute('/groups')({
@@ -29,7 +32,7 @@ export const Route = createFileRoute('/groups')({
 })
 
 export function GroupListPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
 
@@ -37,7 +40,6 @@ export function GroupListPage() {
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 20
 
-  const [hoveredGroupId, setHoveredGroupId] = useState<string | null>(null)
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [isCheckingGroupId, setIsCheckingGroupId] = useState<string | null>(
@@ -60,12 +62,12 @@ export function GroupListPage() {
   // 3. 그룹 가입 POST /groups/{groupId}/members
   const joinGroupMutation = useMutation({
     mutationFn: (groupId: string) => joinGroup(groupId),
-    onSuccess: (data) => {
-      alert(data.message)
+    onSuccess: () => {
+      alert(copy.joinSuccess)
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
     },
     onError: (error) => {
-      alert(`그룹 가입 실패: ${error.message}`)
+      alert(getAuthErrorMessage(error, locale, copy.joinError))
     },
   })
 
@@ -73,13 +75,13 @@ export function GroupListPage() {
   const createGroupMutation = useMutation({
     mutationFn: (name: string) => createGroup({ name }),
     onSuccess: () => {
-      alert('새로운 그룹이 성공적으로 생성되었습니다.')
+      alert(copy.createSuccess)
       handleCloseCreateModal()
       setCurrentPage(1)
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
     },
     onError: (error) => {
-      alert(`그룹 생성 실패: ${error.message}`)
+      alert(getAuthErrorMessage(error, locale, copy.createError))
     },
   })
 
@@ -100,7 +102,7 @@ export function GroupListPage() {
   function handleSubmitCreateGroup() {
     const trimmedName = newGroupName.trim()
     if (!trimmedName) {
-      alert('그룹명을 입력해 주세요.')
+      alert(copy.nameRequired)
       return
     }
     createGroupMutation.mutate(trimmedName)
@@ -109,9 +111,7 @@ export function GroupListPage() {
   // 행(Row) 클릭 시 상세 페이지 이동
   async function handleRowClick(group: GroupSummary) {
     if (!group.isMember) {
-      alert(
-        '그룹에 가입되어 있지 않습니다. [그룹 가입] 버튼을 눌러 먼저 가입해 주세요.',
-      )
+      alert(copy.membershipRequired)
       return
     }
 
@@ -119,9 +119,12 @@ export function GroupListPage() {
       setIsCheckingGroupId(group.groupId)
 
       // 그룹 상세 정보 및 접근 권한 사전 검증
+      const currentUser = await queryClient.fetchQuery(
+        currentUserQueryOptions(),
+      )
+      if (!currentUser) throw new AuthSessionExpiredError()
       await queryClient.fetchQuery({
-        queryKey: ['group', group.groupId],
-        queryFn: () => getGroup(group.groupId),
+        ...groupQueryOptions(group.groupId, currentUser.id),
         staleTime: 0,
       })
 
@@ -131,7 +134,7 @@ export function GroupListPage() {
         params: { groupId: group.groupId },
       })
     } catch {
-      alert('그룹 정보를 확인하지 못했습니다.')
+      alert(copy.accessError)
     } finally {
       setIsCheckingGroupId(null)
     }
@@ -141,16 +144,16 @@ export function GroupListPage() {
     <Center width="100%">
       <VStack
         width="100%"
-        maxWidth={1024}
+        className="max-w-5xl"
         gap={6}
         paddingInline={4}
         paddingBlock={10}
       >
         {/* 1. 헤더 & 액션 버튼 영역 */}
         <HStack width="100%" hAlign="between" vAlign="end" wrap="wrap" gap={4}>
-          <VStack gap={2} maxWidth={672}>
+          <VStack gap={2} className="max-w-2xl">
             <Text type="supporting" color="secondary">
-              GROUPS
+              {copy.eyebrow}
             </Text>
             <Heading level={1}>{copy.title}</Heading>
             <Text type="body" color="secondary">
@@ -208,67 +211,45 @@ export function GroupListPage() {
             <Section width="100%" padding={0} dividers={['bottom']}>
               <List density="balanced" hasDividers>
                 {groups.map((group) => {
-                  const isHovered = hoveredGroupId === group.groupId
                   const isChecking = isCheckingGroupId === group.groupId
                   const isJoiningThis =
                     joinGroupMutation.isPending &&
                     joinGroupMutation.variables === group.groupId
 
                   return (
-                    <div
+                    <ListItem
                       key={group.groupId}
+                      label={group.name}
                       onClick={() => {
                         void handleRowClick(group)
                       }}
-                      onMouseEnter={() => {
-                        setHoveredGroupId(group.groupId)
-                      }}
-                      onMouseLeave={() => {
-                        setHoveredGroupId(null)
-                      }}
-                      style={{
-                        cursor: isChecking ? 'wait' : 'pointer',
-                        opacity: isChecking ? 0.6 : 1,
-                        backgroundColor: isHovered
-                          ? 'var(--color-overlay-hover)'
-                          : 'transparent',
-                        borderRadius: '8px',
-                        transition: 'background-color 0.15s ease',
-                        userSelect: 'none',
-                      }}
-                      title={
-                        group.isMember
-                          ? '클릭하여 그룹으로 이동'
-                          : '미가입 그룹입니다. [그룹 가입] 버튼을 눌러 입장하세요.'
+                      isDisabled={isChecking}
+                      aria-busy={isChecking}
+                      aria-description={
+                        group.isMember ? copy.openHint : copy.joinHint
                       }
-                    >
-                      <ListItem
-                        label={group.name}
-                        startContent={
-                          <Icon
-                            icon={Layers}
+                      startContent={
+                        <Icon icon={Layers} size="sm" color="secondary" />
+                      }
+                      description={<GroupListMetadata group={group} />}
+                      endContent={
+                        group.isMember ? null : (
+                          <Button
+                            label={
+                              isJoiningThis ? copy.joining : copy.joinGroup
+                            }
                             size="sm"
-                            color={isHovered ? 'accent' : 'secondary'}
+                            variant="secondary"
+                            isDisabled={joinGroupMutation.isPending}
+                            icon={<Icon icon={UserCheck} size="sm" />}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              joinGroupMutation.mutate(group.groupId)
+                            }}
                           />
-                        }
-                        description={<GroupListMetadata group={group} />}
-                        endContent={
-                          group.isMember ? null : (
-                            <Button
-                              label={isJoiningThis ? '가입 중...' : '그룹 가입'}
-                              size="sm"
-                              variant="secondary"
-                              isDisabled={joinGroupMutation.isPending}
-                              icon={<Icon icon={UserCheck} size="sm" />}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                joinGroupMutation.mutate(group.groupId)
-                              }}
-                            />
-                          )
-                        }
-                      />
-                    </div>
+                        )
+                      }
+                    />
                   )
                 })}
               </List>
@@ -290,18 +271,19 @@ export function GroupListPage() {
 
         {/* 5. 그룹 생성 모달 */}
         <Dialog
+          aria-label={copy.createTitle}
           isOpen={isCreateModalOpen}
           onOpenChange={(open) => {
             if (!open) handleCloseCreateModal()
           }}
         >
           <VStack gap={4} padding={4}>
-            <h2>그룹 생성</h2>
-            <Text type="body">생성할 그룹의 이름을 입력해 주세요.</Text>
+            <Heading level={2}>{copy.createTitle}</Heading>
+            <Text type="body">{copy.createDescription}</Text>
 
             <TextInput
-              label="그룹 이름"
-              placeholder="예: 알고리즘 스터디 2반"
+              label={copy.nameLabel}
+              placeholder={copy.namePlaceholder}
               value={newGroupName}
               onChange={(valOrEvent: unknown) => {
                 if (typeof valOrEvent === 'string') {
@@ -324,13 +306,15 @@ export function GroupListPage() {
 
             <HStack gap={2} hAlign="end" width="100%">
               <Button
-                label="취소"
+                label={copy.cancel}
                 variant="secondary"
                 onClick={handleCloseCreateModal}
               />
               <Button
                 label={
-                  createGroupMutation.isPending ? copy.creating : '생성하기'
+                  createGroupMutation.isPending
+                    ? copy.creating
+                    : copy.createSubmit
                 }
                 variant="primary"
                 isDisabled={
@@ -351,23 +335,27 @@ interface GroupListMetadataProps {
 }
 
 function GroupListMetadata({ group }: GroupListMetadataProps) {
+  const { locale, t } = useI18n()
+  const copy = t.groups
   const createdAtFormatted = group.createdAt
-    ? new Date(group.createdAt).toLocaleDateString()
+    ? new Date(group.createdAt).toLocaleDateString(
+        locale === 'ko' ? 'ko-KR' : 'en-US',
+      )
     : null
 
   return (
-    <VStack gap={0.5} width="100%">
-      <HStack gap={1} vAlign="center">
+    <VStack as="span" gap={0.5} width="100%">
+      <HStack as="span" gap={1} vAlign="center">
         <Icon icon={Users} size="xsm" color="secondary" />
         <Text type="supporting" color="secondary">
-          소유자: {group.nickname}
+          {copy.ownerLabel.replace('{nickname}', () => group.nickname)}
         </Text>
       </HStack>
       {createdAtFormatted ? (
-        <HStack gap={1} vAlign="center">
+        <HStack as="span" gap={1} vAlign="center">
           <Icon icon={Calendar} size="xsm" color="secondary" />
           <Text type="supporting" color="secondary">
-            생성일: {createdAtFormatted}
+            {copy.createdAtLabel.replace('{date}', () => createdAtFormatted)}
           </Text>
         </HStack>
       ) : null}
@@ -382,8 +370,18 @@ function GroupListSkeleton({ label }: { label: string }) {
       {[0, 1, 2, 3].map((index) => (
         <Section key={index} width="100%" padding={4} dividers={['bottom']}>
           <VStack gap={2}>
-            <Skeleton width="40%" height={20} radius={2} index={index} />
-            <Skeleton width="60%" height={16} radius={2} index={index} />
+            <Skeleton
+              width="40%"
+              height="var(--spacing-5)"
+              radius={2}
+              index={index}
+            />
+            <Skeleton
+              width="60%"
+              height="var(--spacing-4)"
+              radius={2}
+              index={index}
+            />
           </VStack>
         </Section>
       ))}

@@ -35,6 +35,8 @@ import {
 } from '@/lib/auth/profile-validation'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { signOutMockUser } from '@/lib/auth/mock-auth-session'
+import { notifySessionChange } from '@/lib/auth/session-sync'
+import { clearGroupQueries } from '@/lib/groups/group-queries'
 import { AccountDeletionSection } from '@/routes/-account-deletion-section'
 import { PasswordChangeForm } from '@/routes/-password-change-form'
 
@@ -60,7 +62,9 @@ export function MyPage() {
 
     await queryClient.cancelQueries({ queryKey: currentUserQueryKey })
     await signOutMockUser()
+    clearGroupQueries(queryClient)
     queryClient.setQueryData(currentUserQueryKey, null)
+    notifySessionChange(queryClient, 'signed-out')
     void navigate({
       to: '/login',
       replace: true,
@@ -78,10 +82,12 @@ export function MyPage() {
     })
     queryClient.getMutationCache().clear()
     queryClient.setQueryData(currentUserQueryKey, null)
+    notifySessionChange(queryClient, 'signed-out')
     void navigate({ to: '/', replace: true })
   }
 
   function handleSessionExpired() {
+    clearGroupQueries(queryClient)
     queryClient.setQueryData(currentUserQueryKey, null)
   }
 

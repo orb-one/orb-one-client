@@ -11,7 +11,9 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { BookOpen, Dumbbell, Users } from 'lucide-react'
 
 import { PageBackLink } from '@/components/navigation/page-back-link'
-import { getGroup } from '@/lib/api/groups'
+import { currentUserQueryOptions } from '@/lib/auth/auth-queries'
+import { groupQueryOptions } from '@/lib/groups/group-queries'
+import { useTranslations } from '@/lib/i18n/use-translations'
 
 import { MemberTab } from './-components/MemberTab'
 import { ProblemSetTab } from './-components/ProblemSetTab'
@@ -35,6 +37,7 @@ export function normalizeGroupDetailSearch(search: Record<string, unknown>): {
 }
 
 export function GroupDetailPage() {
+  const copy = useTranslations().groups.detail
   const { groupId } = Route.useParams()
   const { tab } = Route.useSearch()
   const navigate = useNavigate()
@@ -48,18 +51,17 @@ export function GroupDetailPage() {
     })
   }
 
-  // 1. GET /groups/{groupId} 상세 API 직접 호출
-  const { data: groupDetail, isLoading } = useQuery({
-    queryKey: ['group', groupId],
-    queryFn: () => getGroup(groupId),
-    enabled: Boolean(groupId),
-  })
+  // 인증 사용자에 맞는 그룹 정보를 조회한다.
+  const currentUserQuery = useQuery(currentUserQueryOptions())
+  const { data: groupDetail, isLoading } = useQuery(
+    groupQueryOptions(groupId, currentUserQuery.data?.id),
+  )
 
   return (
     <Center width="100%">
       <VStack
         width="100%"
-        maxWidth={1024}
+        className="max-w-5xl"
         gap={6}
         paddingInline={4}
         paddingBlock={10}
@@ -67,11 +69,11 @@ export function GroupDetailPage() {
         {/* 메인 헤더 */}
         <VStack width="100%" gap={8}>
           <VStack width="100%" gap={2}>
-            <PageBackLink href="/groups" label="그룹 목록으로 돌아가기" />
+            <PageBackLink href="/groups" label={copy.backToGroups} />
             <VStack width="100%" hAlign="center" gap={1}>
               {/* 로딩 중에는 Skeleton을 표시하여 깜빡임 방지 */}
               {isLoading ? (
-                <Skeleton width="220px" height="36px" />
+                <Skeleton width="40%" height="var(--spacing-9)" />
               ) : (
                 <Heading level={1}>{groupDetail?.name}</Heading>
               )}
@@ -79,9 +81,9 @@ export function GroupDetailPage() {
           </VStack>
 
           {/* 탭 버튼 */}
-          <HStack hAlign="center" gap={2}>
+          <HStack hAlign="center" gap={2} wrap="wrap">
             <Button
-              label="문제집"
+              label={copy.problemSets}
               size="sm"
               variant={activeTab === 'problem-sets' ? 'primary' : 'secondary'}
               icon={<Icon icon={BookOpen} size="sm" />}
@@ -90,7 +92,7 @@ export function GroupDetailPage() {
               }}
             />
             <Button
-              label="연습"
+              label={copy.practices}
               size="sm"
               variant={activeTab === 'practice' ? 'primary' : 'secondary'}
               icon={<Icon icon={Dumbbell} size="sm" />}
@@ -99,7 +101,7 @@ export function GroupDetailPage() {
               }}
             />
             <Button
-              label="멤버"
+              label={copy.members}
               size="sm"
               variant={activeTab === 'members' ? 'primary' : 'secondary'}
               icon={<Icon icon={Users} size="sm" />}
@@ -114,10 +116,8 @@ export function GroupDetailPage() {
             data-testid="group-tab-content"
             width="100%"
             padding={6}
-            style={{
-              border: 'var(--border-width) solid var(--color-border)',
-              borderRadius: '12px',
-            }}
+            dividers={['top', 'bottom', 'start', 'end']}
+            className="rounded-lg"
           >
             <VStack width="100%" gap={6}>
               {/* [탭 1] 문제집 탭 */}
@@ -129,7 +129,9 @@ export function GroupDetailPage() {
               {activeTab === 'practice' && <PracticeTab groupId={groupId} />}
 
               {/* [탭 3] 멤버 탭 */}
-              {activeTab === 'members' && <MemberTab groupId={groupId} />}
+              {activeTab === 'members' && (
+                <MemberTab key={currentUserQuery.data?.id} groupId={groupId} />
+              )}
             </VStack>
           </Section>
         </VStack>

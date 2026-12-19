@@ -191,6 +191,9 @@ it('clears the current user without invalidating the query after logout succeeds
     email: 'user@example.com',
     nickname: 'orb-user',
   })
+  queryClient.setQueryData(['group', 'group-1', 'user-1'], {
+    members: [{ email: 'owner@example.com' }],
+  })
   renderWithClient(queryClient, <RootLayout />)
 
   await userEvent.click(screen.getByRole('button', { name: '로그아웃' }))
@@ -200,6 +203,9 @@ it('clears the current user without invalidating the query after logout succeeds
   })
   expect(cancelQueries).toHaveBeenCalledWith({ queryKey: currentUserQueryKey })
   expect(invalidateQueries).not.toHaveBeenCalled()
+  expect(
+    queryClient.getQueryData(['group', 'group-1', 'user-1']),
+  ).toBeUndefined()
   expect(navigate).toHaveBeenCalledWith({ to: '/' })
 })
 
