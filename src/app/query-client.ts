@@ -4,6 +4,8 @@ import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { AuthSessionExpiredError } from '@/lib/api/client'
 import { isRateLimitError } from '@/lib/api/errors'
 import { currentUserQueryKey } from '@/lib/auth/auth-queries'
+import { notifySessionChange } from '@/lib/auth/session-sync'
+import { clearGroupQueries } from '@/lib/groups/group-queries'
 import { messages } from '@/lib/i18n/messages'
 import { useAppStore } from '@/stores/use-app-store'
 
@@ -74,12 +76,14 @@ export function handleAuthSessionExpiredError(
 
   const previousCurrentUser = queryClient.getQueryData(currentUserQueryKey)
 
+  clearGroupQueries(queryClient)
   queryClient.setQueryData(currentUserQueryKey, null)
 
   if (!previousCurrentUser) {
     return
   }
 
+  notifySessionChange(queryClient, 'signed-out')
   const locale = useAppStore.getState().locale
 
   showToast({

@@ -27,6 +27,8 @@ import {
   type LoginFormError,
 } from '@/lib/auth/login-validation'
 import { currentUserQueryKey } from '@/lib/auth/auth-queries'
+import { notifySessionChange } from '@/lib/auth/session-sync'
+import { clearGroupQueries } from '@/lib/groups/group-queries'
 import { useI18n } from '@/lib/i18n/use-translations'
 
 interface LoginSearch {
@@ -76,7 +78,12 @@ export function LoginPage() {
   async function handleLoginSuccess(_response: unknown, request: LoginRequest) {
     // 실제 로그인 성공 후 /users/me mock이 현재 사용자를 반환하도록 dev-only 세션을 맞춘다.
     await signInMockUser(request)
-    await queryClient.invalidateQueries({ queryKey: currentUserQueryKey })
+    clearGroupQueries(queryClient)
+    notifySessionChange(queryClient, 'signed-in')
+    await queryClient.resetQueries({
+      queryKey: currentUserQueryKey,
+      exact: true,
+    })
     void navigate({ to: '/' })
   }
 

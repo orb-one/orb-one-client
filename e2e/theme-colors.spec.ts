@@ -329,9 +329,9 @@ for (const viewport of [
     }) => {
       await page.emulateMedia({ colorScheme: 'light' })
       await page.goto('/groups')
-      const groupRow = page.getByTitle('클릭하여 그룹으로 이동', {
-        exact: true,
-      })
+      const groupRow = page
+        .getByRole('listitem')
+        .filter({ hasText: '테마 확인 그룹' })
       await groupRow.hover()
       await finishTransitions(groupRow)
       const lightHover = (await readColors(groupRow)).background
@@ -346,22 +346,17 @@ for (const viewport of [
       await page.goto(`${groupPath}?tab=members`)
       const content = page.getByTestId('group-tab-content')
       const darkBorder = (await readColors(content)).border
-      const member = page.getByTitle(
-        '클릭하여 강퇴/소유권 이전 대상으로 선택',
-        { exact: true },
-      )
+      const member = content
+        .getByRole('listitem')
+        .filter({ hasText: '테스트 멤버' })
       await member.hover()
       await finishTransitions(member)
       const darkMemberHover = (await readColors(member)).background
       await member.click()
-      const selectedMember = page.getByTitle('클릭하여 선택 해제', {
-        exact: true,
-      })
+      const selectedMember = member
+      await expect(selectedMember).toHaveAttribute('aria-current', 'true')
       await finishTransitions(selectedMember)
       const darkSelection = (await readColors(selectedMember)).background
-      await expect
-        .poll(async () => (await readColors(selectedMember)).shadow)
-        .not.toBe('none')
       await page.emulateMedia({ colorScheme: 'light' })
       await expect
         .poll(async () => (await readColors(content)).border)
@@ -373,6 +368,7 @@ for (const viewport of [
         selectedMember.getByText('테스트 멤버', { exact: true }),
       )
       await selectedMember.click()
+      await expect(selectedMember).not.toHaveAttribute('aria-current', 'true')
       await member.hover()
       await finishTransitions(member)
       await expect

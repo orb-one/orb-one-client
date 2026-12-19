@@ -28,6 +28,7 @@ export interface GetGroupsResponse {
 export interface GroupMemberResponse {
   userId: string
   nickname: string
+  email?: string | null
   role: string
 }
 
@@ -101,6 +102,7 @@ export interface PaginatedGroups {
 export interface GroupMember {
   userId: string
   nickname: string
+  email: string | null
   role: string
 }
 
@@ -146,6 +148,7 @@ function mapGroupDetail(response: GroupDetailResponse): GroupDetail {
     members: response.members.map((member) => ({
       userId: member.userId,
       nickname: member.nickname,
+      email: member.email ?? null,
       role: member.role,
     })),
   }
@@ -172,10 +175,14 @@ export async function getGroups(
 }
 
 // 2) 특정 그룹 상세 정보 조회 (GET /groups/{groupId})
-export async function getGroup(groupId: string): Promise<GroupDetail> {
+export async function getGroup(
+  groupId: string,
+  signal?: AbortSignal,
+): Promise<GroupDetail> {
   const encodedGroupId = encodeURIComponent(groupId)
   const response = await apiClient<GroupDetailResponse>(
     `/groups/${encodedGroupId}`,
+    signal ? { signal } : undefined,
   )
 
   return mapGroupDetail(response)

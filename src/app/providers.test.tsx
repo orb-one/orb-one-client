@@ -32,6 +32,9 @@ it('clears current user cache and shows a toast for expired sessions', () => {
     email: 'user@example.com',
     nickname: 'orb-user',
   })
+  queryClient.setQueryData(['group', 'group-1', 'user-1'], {
+    members: [{ email: 'owner@example.com' }],
+  })
 
   handleAuthSessionExpiredError(
     new AuthSessionExpiredError(),
@@ -40,6 +43,9 @@ it('clears current user cache and shows a toast for expired sessions', () => {
   )
 
   expect(queryClient.getQueryData(currentUserQueryKey)).toBeNull()
+  expect(
+    queryClient.getQueryData(['group', 'group-1', 'user-1']),
+  ).toBeUndefined()
   expect(showToast).toHaveBeenCalledWith({
     body: messages.ko.auth.sessionExpired,
     type: 'error',
