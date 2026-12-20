@@ -177,6 +177,7 @@ export function MemberTab({ groupId }: MemberTabProps) {
   }
 
   function handleSubmitEditName() {
+    if (updateGroupNameMutation.isPending) return
     const trimmed = editGroupName.trim()
     if (!trimmed) {
       alert(copy.members.nameRequired)
@@ -466,56 +467,52 @@ export function MemberTab({ groupId }: MemberTabProps) {
         aria-label={copy.members.rename}
         isOpen={isOwner && isEditNameModalOpen}
         onOpenChange={(open) => {
-          if (!open) handleCloseEditNameModal()
+          if (!open && !updateGroupNameMutation.isPending)
+            handleCloseEditNameModal()
         }}
       >
-        <VStack gap={4} padding={4}>
-          <Heading level={2}>{copy.members.rename}</Heading>
-          <Text type="body">{copy.members.renameDescription}</Text>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            handleSubmitEditName()
+          }}
+        >
+          <VStack gap={4} padding={4}>
+            <Heading level={2}>{copy.members.rename}</Heading>
+            <Text type="body">{copy.members.renameDescription}</Text>
 
-          <TextInput
-            label={copy.members.nameLabel}
-            placeholder={copy.members.namePlaceholder}
-            value={editGroupName}
-            onChange={(valOrEvent: unknown) => {
-              if (typeof valOrEvent === 'string') {
-                setEditGroupName(valOrEvent)
-              } else if (
-                valOrEvent &&
-                typeof valOrEvent === 'object' &&
-                'target' in valOrEvent
-              ) {
-                const target = (
-                  valOrEvent as React.ChangeEvent<HTMLInputElement>
-                ).target
-                setEditGroupName(target.value)
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSubmitEditName()
-            }}
-          />
+            <TextInput
+              label={copy.members.nameLabel}
+              placeholder={copy.members.namePlaceholder}
+              value={editGroupName}
+              isDisabled={updateGroupNameMutation.isPending}
+              onChange={setEditGroupName}
+            />
 
-          <HStack gap={2} hAlign="end" width="100%">
-            <Button
-              label={copy.members.cancel}
-              variant="secondary"
-              onClick={handleCloseEditNameModal}
-            />
-            <Button
-              label={
-                updateGroupNameMutation.isPending
-                  ? copy.members.renaming
-                  : copy.members.renameSubmit
-              }
-              variant="primary"
-              isDisabled={
-                !editGroupName.trim() || updateGroupNameMutation.isPending
-              }
-              onClick={handleSubmitEditName}
-            />
-          </HStack>
-        </VStack>
+            <HStack gap={2} hAlign="end" width="100%">
+              <Button
+                label={copy.members.cancel}
+                variant="secondary"
+                type="button"
+                isDisabled={updateGroupNameMutation.isPending}
+                onClick={handleCloseEditNameModal}
+              />
+              <Button
+                label={
+                  updateGroupNameMutation.isPending
+                    ? copy.members.renaming
+                    : copy.members.renameSubmit
+                }
+                variant="primary"
+                isDisabled={
+                  !editGroupName.trim() || updateGroupNameMutation.isPending
+                }
+                type="submit"
+                isLoading={updateGroupNameMutation.isPending}
+              />
+            </HStack>
+          </VStack>
+        </form>
       </Dialog>
     </VStack>
   )

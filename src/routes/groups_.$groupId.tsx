@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { BookOpen, Dumbbell, Users } from 'lucide-react'
 
+import { GroupQueryError } from '@/components/groups/group-query-error'
 import { PageBackLink } from '@/components/navigation/page-back-link'
 import { currentUserQueryOptions } from '@/lib/auth/auth-queries'
 import { groupQueryOptions } from '@/lib/groups/group-queries'
@@ -53,9 +54,28 @@ export function GroupDetailPage() {
 
   // 인증 사용자에 맞는 그룹 정보를 조회한다.
   const currentUserQuery = useQuery(currentUserQueryOptions())
-  const { data: groupDetail, isLoading } = useQuery(
+  const groupQuery = useQuery(
     groupQueryOptions(groupId, currentUserQuery.data?.id),
   )
+
+  const groupFallback =
+    currentUserQuery.isError ||
+    currentUserQuery.data === null ||
+    groupQuery.isError ? (
+      <GroupQueryError
+        resource="group"
+        signedOut={currentUserQuery.data === null}
+        error={currentUserQuery.error ?? groupQuery.error}
+        onRetry={() =>
+          void (currentUserQuery.isError
+            ? currentUserQuery.refetch()
+            : groupQuery.refetch())
+        }
+      />
+    ) : activeTab !== 'members' &&
+      (currentUserQuery.isPending || groupQuery.isPending) ? (
+      <Skeleton width="100%" height={48} />
+    ) : null
 
   return (
     <Center width="100%">
@@ -72,10 +92,14 @@ export function GroupDetailPage() {
             <PageBackLink href="/groups" label={copy.backToGroups} />
             <VStack width="100%" hAlign="center" gap={1}>
               {/* 로딩 중에는 Skeleton을 표시하여 깜빡임 방지 */}
-              {isLoading ? (
+              {currentUserQuery.isPending || groupQuery.isLoading ? (
                 <Skeleton width="40%" height="var(--spacing-9)" />
               ) : (
-                <Heading level={1}>{groupDetail?.name}</Heading>
+                <Heading level={1}>
+                  {groupQuery.isError
+                    ? copy.title
+                    : (groupQuery.data?.name ?? copy.title)}
+                </Heading>
               )}
             </VStack>
           </VStack>
@@ -120,17 +144,22 @@ export function GroupDetailPage() {
             className="rounded-lg"
           >
             <VStack width="100%" gap={6}>
-              {/* [탭 1] 문제집 탭 */}
-              {activeTab === 'problem-sets' && (
-                <ProblemSetTab groupId={groupId} />
-              )}
-
-              {/* [탭 2] 연습 탭 */}
-              {activeTab === 'practice' && <PracticeTab groupId={groupId} />}
-
-              {/* [탭 3] 멤버 탭 */}
-              {activeTab === 'members' && (
-                <MemberTab key={currentUserQuery.data?.id} groupId={groupId} />
+              {activeTab === 'practice' ? (
+                <PracticeTab
+                  key={groupId}
+                  groupId={groupId}
+                  fallback={groupFallback}
+                />
+              ) : (
+                (groupFallback ??
+                (activeTab === 'members' ? (
+                  <MemberTab
+                    key={currentUserQuery.data?.id}
+                    groupId={groupId}
+                  />
+                ) : (
+                  <ProblemSetTab key={groupId} groupId={groupId} />
+                )))
               )}
             </VStack>
           </Section>

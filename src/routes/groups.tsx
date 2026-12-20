@@ -100,6 +100,7 @@ export function GroupListPage() {
 
   // 그룹 생성 제출
   function handleSubmitCreateGroup() {
+    if (createGroupMutation.isPending) return
     const trimmedName = newGroupName.trim()
     if (!trimmedName) {
       alert(copy.nameRequired)
@@ -274,56 +275,52 @@ export function GroupListPage() {
           aria-label={copy.createTitle}
           isOpen={isCreateModalOpen}
           onOpenChange={(open) => {
-            if (!open) handleCloseCreateModal()
+            if (!open && !createGroupMutation.isPending)
+              handleCloseCreateModal()
           }}
         >
-          <VStack gap={4} padding={4}>
-            <Heading level={2}>{copy.createTitle}</Heading>
-            <Text type="body">{copy.createDescription}</Text>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              handleSubmitCreateGroup()
+            }}
+          >
+            <VStack gap={4} padding={4}>
+              <Heading level={2}>{copy.createTitle}</Heading>
+              <Text type="body">{copy.createDescription}</Text>
 
-            <TextInput
-              label={copy.nameLabel}
-              placeholder={copy.namePlaceholder}
-              value={newGroupName}
-              onChange={(valOrEvent: unknown) => {
-                if (typeof valOrEvent === 'string') {
-                  setNewGroupName(valOrEvent)
-                } else if (
-                  valOrEvent &&
-                  typeof valOrEvent === 'object' &&
-                  'target' in valOrEvent
-                ) {
-                  const target = (
-                    valOrEvent as React.ChangeEvent<HTMLInputElement>
-                  ).target
-                  setNewGroupName(target.value)
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSubmitCreateGroup()
-              }}
-            />
+              <TextInput
+                label={copy.nameLabel}
+                placeholder={copy.namePlaceholder}
+                value={newGroupName}
+                isDisabled={createGroupMutation.isPending}
+                onChange={setNewGroupName}
+              />
 
-            <HStack gap={2} hAlign="end" width="100%">
-              <Button
-                label={copy.cancel}
-                variant="secondary"
-                onClick={handleCloseCreateModal}
-              />
-              <Button
-                label={
-                  createGroupMutation.isPending
-                    ? copy.creating
-                    : copy.createSubmit
-                }
-                variant="primary"
-                isDisabled={
-                  !newGroupName.trim() || createGroupMutation.isPending
-                }
-                onClick={handleSubmitCreateGroup}
-              />
-            </HStack>
-          </VStack>
+              <HStack gap={2} hAlign="end" width="100%">
+                <Button
+                  label={copy.cancel}
+                  variant="secondary"
+                  type="button"
+                  isDisabled={createGroupMutation.isPending}
+                  onClick={handleCloseCreateModal}
+                />
+                <Button
+                  label={
+                    createGroupMutation.isPending
+                      ? copy.creating
+                      : copy.createSubmit
+                  }
+                  variant="primary"
+                  isDisabled={
+                    !newGroupName.trim() || createGroupMutation.isPending
+                  }
+                  type="submit"
+                  isLoading={createGroupMutation.isPending}
+                />
+              </HStack>
+            </VStack>
+          </form>
         </Dialog>
       </VStack>
     </Center>

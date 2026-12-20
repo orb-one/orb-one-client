@@ -1,6 +1,7 @@
 import { getProblemReferenceErrorMessage } from '@/lib/problems/problem-reference-errors'
 import { Badge } from '@astryxdesign/core/Badge'
-import { Banner } from '@astryxdesign/core/Banner'
+import { GroupQueryError } from '@/components/groups/group-query-error'
+import { useTranslations } from '@/lib/i18n/use-translations'
 import { Button } from '@astryxdesign/core/Button'
 import { Center } from '@astryxdesign/core/Center'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
@@ -51,6 +52,7 @@ interface ApiErrorResponse extends Error {
 
 export function ProblemSetDetailPage() {
   const { groupId, problemSetId } = Route.useParams()
+  const copy = useTranslations().groups.detail
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -67,7 +69,8 @@ export function ProblemSetDetailPage() {
   // 2. 문제집 상세 및 문제 목록 조회 Query
   const {
     data: problemSet,
-    isLoading,
+    isPending,
+    error,
     isFetching,
     isError,
     refetch,
@@ -215,15 +218,17 @@ export function ProblemSetDetailPage() {
             label="문제집 목록으로 돌아가기"
           />
 
-          {isLoading ? (
+          {isPending ? (
             <VStack gap={2} width="100%">
-              <Skeleton width="320px" height="40px" radius={2} />
-              <Skeleton width="180px" height="24px" radius={2} />
+              <Skeleton width="60%" height={40} radius={2} />
+              <Skeleton width="35%" height={24} radius={2} />
             </VStack>
+          ) : isError ? (
+            <Heading level={1}>{copy.problemSetTitle}</Heading>
           ) : (
             <VStack gap={2} width="100%">
               <HStack vAlign="center" gap={3} wrap="wrap">
-                <Heading level={1}>{problemSet?.name ?? '문제집 상세'}</Heading>
+                <Heading level={1}>{problemSet.name}</Heading>
                 <Badge
                   label={`총 ${String(totalCount)}문제`}
                   variant="neutral"
@@ -262,27 +267,17 @@ export function ProblemSetDetailPage() {
           )}
         </VStack>
 
-        {isLoading ? (
+        {isPending ? (
           <VStack gap={3} width="100%">
             <Skeleton width="100%" height={80} radius={3} />
             <Skeleton width="100%" height={80} radius={3} />
             <Skeleton width="100%" height={80} radius={3} />
           </VStack>
         ) : isError ? (
-          <Banner
-            role="alert"
-            status="error"
-            title="문제 목록을 불러오지 못했습니다."
-            endContent={
-              <Button
-                label="다시 시도"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  void refetch()
-                }}
-              />
-            }
+          <GroupQueryError
+            resource="problemSet"
+            error={error}
+            onRetry={() => void refetch()}
           />
         ) : problems.length === 0 ? (
           <EmptyState
@@ -543,7 +538,7 @@ export function ProblemSetDetailPage() {
         )}
 
         {/* 성공 시에만 닫고, 실패하면 선택 상태 유지 */}
-        {isAddModalOpen && (
+        {isAddModalOpen && !isError && problemSet && (
           <ProblemMultiPickerDialog
             description="문제집에 추가할 문제를 선택해 주세요. 여러 문제를 선택할 수 있습니다."
             onSelectionChange={addProblemsMutation.reset}

@@ -216,7 +216,9 @@ for (const reuseAccount of [false, true]) {
     await expect(page).toHaveURL('/')
     if (reuseAccount) {
       await expect(
-        otherTab.getByRole('link', { name: '로그인', exact: true }),
+        otherTab
+          .getByRole('navigation')
+          .getByRole('link', { name: '로그인', exact: true }),
       ).toBeVisible()
       await otherTab.getByRole('button', { name: '멤버', exact: true }).click()
     }

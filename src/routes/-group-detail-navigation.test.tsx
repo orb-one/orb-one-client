@@ -78,7 +78,7 @@ it('opens the tab specified by the URL and updates the URL when another tab is s
     </Theme>,
   )
 
-  expect(screen.getByText('연습 탭 내용')).toBeVisible()
+  expect(await screen.findByText('연습 탭 내용')).toBeVisible()
   expect(screen.queryByText('문제집 탭 내용')).not.toBeInTheDocument()
   expect(
     screen.getByRole('link', { name: '그룹 목록으로 돌아가기' }),

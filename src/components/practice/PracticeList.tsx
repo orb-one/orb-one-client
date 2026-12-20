@@ -1,3 +1,4 @@
+import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { Button } from '@astryxdesign/core/Button'
 import { Table, pixel, proportional } from '@astryxdesign/core/Table'
 import { Text } from '@astryxdesign/core/Text'
@@ -6,12 +7,13 @@ import type { Practice } from '@/lib/api/practice'
 import { Trash2 } from 'lucide-react'
 import { Icon } from '@astryxdesign/core/Icon'
 import { Link } from '@tanstack/react-router'
+import { useTranslations } from '@/lib/i18n/use-translations'
 import { sortPractices } from '@/lib/practice/sort-practices'
 import { formatPracticeDateTime } from '@/lib/practice/practice-date'
 
 interface PracticeListProps {
   practices: Practice[]
-  groupId?: string
+  deletingIds: readonly string[]
   isDeleteMode: boolean
   onDeletePractice: (practiceId: string) => void
   onEditPractice: (practice: Practice) => void
@@ -19,27 +21,14 @@ interface PracticeListProps {
 
 export function PracticeList({
   practices,
+  deletingIds,
   isDeleteMode,
   onDeletePractice,
   onEditPractice,
 }: PracticeListProps) {
-  if (!Array.isArray(practices)) {
-    return (
-      <div className="p-8 text-center text-red-500">
-        <Text>서버 응답 오류: 데이터가 배열 형식이 아닙니다.</Text>
-        <pre className="mt-4 overflow-auto text-left text-xs">
-          {JSON.stringify(practices, null, 2)}
-        </pre>
-      </div>
-    )
-  }
-
+  const copy = useTranslations().groups.detail
   if (practices.length === 0) {
-    return (
-      <div className="text-secondary p-8 text-center">
-        <Text>생성된 연습이 없습니다.</Text>
-      </div>
-    )
+    return <EmptyState headingLevel={2} title={copy.emptyPractices} />
   }
 
   const sortedPractices = sortPractices(practices)
@@ -98,6 +87,8 @@ export function PracticeList({
                   size="sm"
                   variant="secondary"
                   label="삭제"
+                  isLoading={deletingIds.includes(p.id)}
+                  isDisabled={deletingIds.includes(p.id)}
                   icon={<Icon icon={Trash2} size="sm" />}
                   onClick={() => {
                     if (confirm(`'${p.title}' 연습을 정말 삭제하시겠습니까?`)) {
@@ -110,6 +101,7 @@ export function PracticeList({
                   size="sm"
                   variant="ghost"
                   label="수정"
+                  isDisabled={deletingIds.includes(p.id)}
                   onClick={() => {
                     onEditPractice(p)
                   }}
