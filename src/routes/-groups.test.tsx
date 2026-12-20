@@ -8,8 +8,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { createAppQueryClient } from '@/app/query-client'
 import { ApiError } from '@/lib/api/client'
-import { getGroup, getGroups } from '@/lib/api/groups'
+import { createGroup, getGroup, getGroups, joinGroup } from '@/lib/api/groups'
+import { currentUserQueryKey } from '@/lib/auth/auth-queries'
+import { groupQueryKeys } from '@/lib/groups/group-queries'
 import { messages } from '@/lib/i18n/messages'
+import { useAppStore } from '@/stores/use-app-store'
 
 const { navigate, showToast } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -57,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  useAppStore.getState().setLocale('ko')
   vi.restoreAllMocks()
 })
 
@@ -68,21 +72,25 @@ it('refreshes cached group access through the query cache before navigating', as
   }
   vi.mocked(getGroup).mockResolvedValue(groupDetail)
   const queryClient = renderPage()
-  queryClient.setQueryData(['group', 'group-1'], {
+  queryClient.setQueryData(groupQueryKeys.detail('group-1', 'user-1'), {
     ...groupDetail,
     name: '이전 그룹 이름',
   })
 
-  await userEvent.click(await screen.findByTitle('클릭하여 그룹으로 이동'))
+  await userEvent.click(
+    await screen.findByRole('button', { name: /^알고리즘 스터디/ }),
+  )
 
   await waitFor(() => {
-    expect(getGroup).toHaveBeenCalledWith('group-1')
+    expect(getGroup).toHaveBeenCalledWith('group-1', expect.any(AbortSignal))
     expect(navigate).toHaveBeenCalledWith({
       to: '/groups/$groupId',
       params: { groupId: 'group-1' },
     })
   })
-  expect(queryClient.getQueryData(['group', 'group-1'])).toEqual(groupDetail)
+  expect(
+    queryClient.getQueryData(groupQueryKeys.detail('group-1', 'user-1')),
+  ).toEqual(groupDetail)
 })
 
 it('shows the global rate limit toast when the access check returns 429', async () => {
@@ -96,7 +104,9 @@ it('shows the global rate limit toast when the access check returns 429', async 
   )
   renderPage()
 
-  await userEvent.click(await screen.findByTitle('클릭하여 그룹으로 이동'))
+  await userEvent.click(
+    await screen.findByRole('button', { name: /^알고리즘 스터디/ }),
+  )
 
   await waitFor(() => {
     expect(showToast).toHaveBeenCalledWith(
@@ -109,8 +119,99 @@ it('shows the global rate limit toast when the access check returns 429', async 
   expect(navigate).not.toHaveBeenCalled()
 })
 
+it('translates group metadata, creation controls and success feedback in English', async () => {
+  useAppStore.getState().setLocale('en')
+  vi.mocked(createGroup).mockResolvedValue({
+    groupId: 'new-group',
+    name: 'Study group',
+    ownerId: 'user-1',
+    createdAt: '2026-09-12T00:00:00Z',
+  })
+  renderPage()
+  expect(await screen.findByText('Owner: orb-user')).toBeVisible()
+  expect(screen.getByText(/^Created:/)).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Create Group' }))
+  expect(screen.getByRole('dialog', { name: 'Create group' })).toBeVisible()
+  await userEvent.type(
+    screen.getByRole('textbox', { name: 'Group name' }),
+    'Study group',
+  )
+  await userEvent.click(screen.getByRole('button', { name: /^Create$/ }))
+
+  await waitFor(() => {
+    expect(window.alert).toHaveBeenCalledWith('Group created.')
+  })
+})
+
+it('opens the group through its keyboard-accessible row control', async () => {
+  vi.mocked(getGroup).mockResolvedValue({
+    groupId: 'group-1',
+    name: '알고리즘 스터디',
+    members: [],
+  })
+  renderPage()
+  const rowControl = await screen.findByRole('button', {
+    name: /^알고리즘 스터디/,
+  })
+  rowControl.focus()
+  await userEvent.keyboard('{Enter}')
+
+  await waitFor(() => {
+    expect(navigate).toHaveBeenCalledWith({
+      to: '/groups/$groupId',
+      params: { groupId: 'group-1' },
+    })
+  })
+  expect(getGroup).toHaveBeenCalledOnce()
+  expect(
+    [...screen.getByRole('list').children].every(
+      (child) => child.tagName === 'LI',
+    ),
+  ).toBe(true)
+})
+
+it('joins an unjoined group without triggering the row navigation action', async () => {
+  vi.mocked(getGroups).mockResolvedValueOnce({
+    items: [
+      {
+        groupId: 'group-1',
+        name: '알고리즘 스터디',
+        nickname: 'orb-user',
+        createdAt: null,
+        isMember: false,
+      },
+    ],
+    page: 0,
+    size: 20,
+    totalCount: 1,
+    totalPages: 1,
+    hasNext: false,
+  })
+  vi.mocked(joinGroup).mockResolvedValue({
+    groupId: 'group-1',
+    userId: 'user-1',
+    role: 'MEMBER',
+    message: 'joined',
+  })
+  renderPage()
+  await userEvent.click(
+    await screen.findByRole('button', { name: '그룹 가입' }),
+  )
+
+  await waitFor(() => {
+    expect(joinGroup).toHaveBeenCalledWith('group-1')
+  })
+  expect(getGroup).not.toHaveBeenCalled()
+  expect(navigate).not.toHaveBeenCalled()
+})
+
 function renderPage() {
   const queryClient = createAppQueryClient(showToast)
+  queryClient.setQueryData(currentUserQueryKey, {
+    id: 'user-1',
+    nickname: 'orb-user',
+    email: 'user@example.com',
+  })
 
   render(
     <Theme theme={neutralTheme} mode="light">

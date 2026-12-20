@@ -13,7 +13,32 @@ import type {
   UpdateGroupNameResponse,
 } from '@/lib/api/groups'
 
+import { getCurrentMockUser } from './auth-session'
 import { mockGroupDetails, mockGroupSummaryList } from './groups'
+
+function withMemberEmails(detail: GroupDetailResponse): GroupDetailResponse {
+  const currentUserId = getCurrentMockUser()?.id
+  const isOwner = detail.members.some(
+    (member) => member.userId === currentUserId && member.role === 'OWNER',
+  )
+
+  return {
+    ...detail,
+    members: detail.members.map((member) => {
+      const email = member.email
+      if (!email || isOwner) return { ...member }
+
+      const atIndex = email.indexOf('@')
+      return {
+        ...member,
+        email:
+          atIndex > 0
+            ? `${email.slice(0, Math.min(2, atIndex))}***${email.slice(atIndex)}`
+            : '***',
+      }
+    }),
+  }
+}
 
 export const groupHandlers = [
   // 1. 전체 그룹 목록 조회 (GET /groups?page=0&size=20)
@@ -50,20 +75,23 @@ export const groupHandlers = [
         return new HttpResponse(null, { status: 404 })
       }
 
-      return HttpResponse.json<GroupDetailResponse>({
-        groupId,
-        groupName: summary.name,
-        members: [
-          {
-            userId: '3f2504e0-4f89-11d3-9a0c-0305e82c3301',
-            nickname: summary.nickname,
-            role: 'OWNER',
-          },
-        ],
-      })
+      return HttpResponse.json(
+        withMemberEmails({
+          groupId,
+          groupName: summary.name,
+          members: [
+            {
+              userId: '3f2504e0-4f89-11d3-9a0c-0305e82c3301',
+              nickname: summary.nickname,
+              email: 'group-owner@example.com',
+              role: 'OWNER',
+            },
+          ],
+        }),
+      )
     }
 
-    return HttpResponse.json(groupDetail, { status: 200 })
+    return HttpResponse.json(withMemberEmails(groupDetail), { status: 200 })
   }),
 
   // 3. 그룹 가입 (POST /groups/:groupId/members)
@@ -89,6 +117,8 @@ export const groupHandlers = [
   http.post('/groups', async ({ request }) => {
     const body = (await request.json()) as CreateGroupRequest
     const newGroupId = crypto.randomUUID()
+    const currentUser = getCurrentMockUser()
+    const ownerId = currentUser?.id ?? 'current-user-id'
 
     const newGroupSummary: GroupSummaryResponse = {
       groupId: newGroupId,
@@ -105,8 +135,9 @@ export const groupHandlers = [
       groupName: body.name,
       members: [
         {
-          userId: 'current-user-id',
+          userId: ownerId,
           nickname: '현재사용자',
+          email: currentUser?.email ?? 'current-user@example.com',
           role: 'OWNER',
         },
       ],
@@ -115,7 +146,7 @@ export const groupHandlers = [
     const response: CreateGroupResponse = {
       groupId: newGroupId,
       name: body.name,
-      ownerId: 'current-user-id',
+      ownerId,
       createdAt: newGroupSummary.createdAt ?? '',
     }
 

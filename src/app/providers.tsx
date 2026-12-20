@@ -5,10 +5,11 @@ import { Theme } from '@astryxdesign/core/theme'
 import { useToast } from '@astryxdesign/core/Toast'
 import { InternationalizationProvider } from '@astryxdesign/core/i18n'
 import koKR from '@astryxdesign/core/locales/ko-KR.json'
-import { useState, type PropsWithChildren } from 'react'
+import { useEffect, useState, type PropsWithChildren } from 'react'
 
 import { AstryxRouterLink } from '@/app/astryx-router-link'
 import { createAppQueryClient } from '@/app/query-client'
+import { subscribeToSessionChanges } from '@/lib/auth/session-sync'
 import { useAppStore } from '@/stores/use-app-store'
 import { orbTheme } from '@/themes/generated/orb'
 
@@ -36,6 +37,7 @@ export function AppProviders({ children }: PropsWithChildren) {
 function AppQueryProvider({ children }: PropsWithChildren) {
   const showToast = useToast()
   const [queryClient] = useState(() => createAppQueryClient(showToast))
+  useEffect(() => subscribeToSessionChanges(queryClient), [queryClient])
 
   return (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>

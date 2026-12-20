@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { getGroup } from '@/lib/api/groups'
+import { currentUserQueryKey } from '@/lib/auth/auth-queries'
 
 const { navigate, routeSearch } = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -58,15 +59,19 @@ it('opens the tab specified by the URL and updates the URL when another tab is s
     name: '알고리즘 스터디',
     members: [],
   })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  queryClient.setQueryData(currentUserQueryKey, {
+    id: 'user-1',
+    nickname: '사용자',
+    email: 'user@example.com',
+  })
 
   render(
     <Theme theme={neutralTheme} mode="light">
       <LayerProvider>
-        <QueryClientProvider
-          client={
-            new QueryClient({ defaultOptions: { queries: { retry: false } } })
-          }
-        >
+        <QueryClientProvider client={queryClient}>
           <GroupDetailPage />
         </QueryClientProvider>
       </LayerProvider>

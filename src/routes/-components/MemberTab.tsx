@@ -10,6 +10,7 @@ import { List, ListItem } from '@astryxdesign/core/List'
 import { Skeleton } from '@astryxdesign/core/Skeleton'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { useToast } from '@astryxdesign/core/Toast'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -29,23 +30,19 @@ import { useState } from 'react'
 import { AuthSessionExpiredError } from '@/lib/api/client'
 import {
   deleteGroup,
-  getGroup,
   kickGroupMember,
   leaveGroup,
   transferGroupOwnership,
   updateGroupName,
 } from '@/lib/api/groups'
 import { currentUserQueryOptions } from '@/lib/auth/auth-queries'
+import { getAuthErrorMessage } from '@/lib/auth/auth-errors'
+import { notifySessionChange } from '@/lib/auth/session-sync'
+import { groupQueryKeys, groupQueryOptions } from '@/lib/groups/group-queries'
+import { useI18n, useTranslations } from '@/lib/i18n/use-translations'
 
 interface MemberTabProps {
   groupId: string
-}
-
-interface ApiErrorResponse extends Error {
-  response?: {
-    status?: number
-    data?: { message?: string }
-  }
 }
 
 interface SelectedMember {
@@ -54,28 +51,31 @@ interface SelectedMember {
 }
 
 export function MemberTab({ groupId }: MemberTabProps) {
+  const { locale, t } = useI18n()
+  const copy = t.groups
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const showToast = useToast()
 
   // 1. 선택 대상 및 모달 상태 관리
   const [selectedMember, setSelectedMember] = useState<SelectedMember | null>(
     null,
   )
-  const [hoveredUserId, setHoveredUserId] = useState<string | null>(null)
   const [isEditNameModalOpen, setIsEditNameModalOpen] = useState(false)
   const [editGroupName, setEditGroupName] = useState('')
 
   // 2. 현재 로그인 사용자 정보 및 그룹 정보 조회
   const currentUserQuery = useQuery(currentUserQueryOptions())
-  const groupQuery = useQuery({
-    queryKey: ['group', groupId],
-    queryFn: () => getGroup(groupId),
-    enabled: Boolean(groupId),
-  })
-
-  const isAuthRequired = groupQuery.error instanceof AuthSessionExpiredError
-  const groupDetail = groupQuery.data
   const currentUserId = currentUserQuery.data?.id
+  const groupQuery = useQuery(groupQueryOptions(groupId, currentUserId))
+
+  const isAuthRequired =
+    currentUserQuery.data === null ||
+    groupQuery.error instanceof AuthSessionExpiredError
+  const groupDetail = groupQuery.data
+  const sortedMembers = [...(groupDetail?.members ?? [])].sort(
+    (a, b) => Number(b.role === 'OWNER') - Number(a.role === 'OWNER'),
+  )
 
   // 3. OWNER 권한 판별
   const currentUserMember = groupDetail?.members.find(
@@ -87,28 +87,15 @@ export function MemberTab({ groupId }: MemberTabProps) {
   const updateGroupNameMutation = useMutation({
     mutationFn: (name: string) => updateGroupName(groupId, { name }),
     onSuccess: (data) => {
-      alert(`그룹 이름이 '${data.name}'(으)로 성공적으로 수정되었습니다.`)
+      alert(copy.members.renameSuccess.replace('{name}', () => data.name))
       setIsEditNameModalOpen(false)
-      void queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+      void queryClient.invalidateQueries({
+        queryKey: groupQueryKeys.byGroup(groupId),
+      })
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
     },
-    onError: (err: ApiErrorResponse) => {
-      const status = err.response?.status
-      const serverMessage = err.response?.data?.message
-
-      if (status !== undefined) {
-        alert(
-          serverMessage ??
-            `오류가 발생했습니다. (상태 코드: ${String(status)})`,
-        )
-      } else {
-        alert(
-          serverMessage ??
-            (err.message !== ''
-              ? err.message
-              : '그룹 이름 수정 중 오류가 발생했습니다.'),
-        )
-      }
+    onError: (error) => {
+      alert(getAuthErrorMessage(error, locale, copy.members.renameError))
     },
   })
 
@@ -116,29 +103,18 @@ export function MemberTab({ groupId }: MemberTabProps) {
   const transferOwnershipMutation = useMutation({
     mutationFn: (newOwnerId: string) =>
       transferGroupOwnership(groupId, { newOwnerId }),
-    onSuccess: (data) => {
-      alert(data.message || '그룹 소유권이 성공적으로 이전되었습니다.')
+    onSuccess: ({ groupId, previousOwnerId }) => {
       setSelectedMember(null)
-      void queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+      void queryClient.resetQueries({
+        queryKey: groupQueryKeys.detail(groupId, previousOwnerId),
+        exact: true,
+      })
+      notifySessionChange(queryClient, 'group-access-changed')
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
+      showToast({ body: copy.members.transferSuccess })
     },
-    onError: (err: ApiErrorResponse) => {
-      const status = err.response?.status
-      const serverMessage = err.response?.data?.message
-
-      if (status !== undefined) {
-        alert(
-          serverMessage ??
-            `오류가 발생했습니다. (상태 코드: ${String(status)})`,
-        )
-      } else {
-        alert(
-          serverMessage ??
-            (err.message !== ''
-              ? err.message
-              : '소유권 이전 중 오류가 발생했습니다.'),
-        )
-      }
+    onError: (error) => {
+      alert(getAuthErrorMessage(error, locale, copy.members.transferError))
     },
   })
 
@@ -146,27 +122,12 @@ export function MemberTab({ groupId }: MemberTabProps) {
   const deleteGroupMutation = useMutation({
     mutationFn: () => deleteGroup(groupId),
     onSuccess: () => {
-      alert('그룹이 성공적으로 폐쇄되었습니다.')
+      alert(copy.members.closeSuccess)
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
       void navigate({ to: '/groups' })
     },
-    onError: (err: ApiErrorResponse) => {
-      const status = err.response?.status
-      const serverMessage = err.response?.data?.message
-
-      if (status !== undefined) {
-        alert(
-          serverMessage ??
-            `오류가 발생했습니다. (상태 코드: ${String(status)})`,
-        )
-      } else {
-        alert(
-          serverMessage ??
-            (err.message !== ''
-              ? err.message
-              : '그룹 폐쇄 중 오류가 발생했습니다.'),
-        )
-      }
+    onError: (error) => {
+      alert(getAuthErrorMessage(error, locale, copy.members.closeError))
     },
   })
 
@@ -175,27 +136,19 @@ export function MemberTab({ groupId }: MemberTabProps) {
     mutationFn: (target: SelectedMember) =>
       kickGroupMember(groupId, target.userId),
     onSuccess: (_, variables) => {
-      alert(`'${variables.nickname}' 멤버를 성공적으로 강퇴했습니다.`)
+      alert(
+        copy.members.kickSuccess.replace(
+          '{nickname}',
+          () => variables.nickname,
+        ),
+      )
       setSelectedMember(null)
-      void queryClient.invalidateQueries({ queryKey: ['group', groupId] })
+      void queryClient.invalidateQueries({
+        queryKey: groupQueryKeys.byGroup(groupId),
+      })
     },
-    onError: (err: ApiErrorResponse) => {
-      const status = err.response?.status
-      const serverMessage = err.response?.data?.message
-
-      if (status !== undefined) {
-        alert(
-          serverMessage ??
-            `오류가 발생했습니다. (상태 코드: ${String(status)})`,
-        )
-      } else {
-        alert(
-          serverMessage ??
-            (err.message !== ''
-              ? err.message
-              : '그룹 폐쇄 중 오류가 발생했습니다.'),
-        )
-      }
+    onError: (error) => {
+      alert(getAuthErrorMessage(error, locale, copy.members.kickError))
     },
   })
 
@@ -203,27 +156,12 @@ export function MemberTab({ groupId }: MemberTabProps) {
   const leaveGroupMutation = useMutation({
     mutationFn: () => leaveGroup(groupId),
     onSuccess: () => {
-      alert('그룹에서 성공적으로 탈퇴했습니다.')
+      alert(copy.members.leaveSuccess)
       void queryClient.invalidateQueries({ queryKey: ['groups'] })
       void navigate({ to: '/groups' })
     },
-    onError: (err: ApiErrorResponse) => {
-      const status = err.response?.status
-      const serverMessage = err.response?.data?.message
-
-      if (status !== undefined) {
-        alert(
-          serverMessage ??
-            `오류가 발생했습니다. (상태 코드: ${String(status)})`,
-        )
-      } else {
-        alert(
-          serverMessage ??
-            (err.message !== ''
-              ? err.message
-              : '그룹 탈퇴 중 오류가 발생했습니다.'),
-        )
-      }
+    onError: (error) => {
+      alert(getAuthErrorMessage(error, locale, copy.members.leaveError))
     },
   })
 
@@ -241,7 +179,7 @@ export function MemberTab({ groupId }: MemberTabProps) {
   function handleSubmitEditName() {
     const trimmed = editGroupName.trim()
     if (!trimmed) {
-      alert('변경할 그룹 이름을 입력해 주세요.')
+      alert(copy.members.nameRequired)
       return
     }
     updateGroupNameMutation.mutate(trimmed)
@@ -250,13 +188,16 @@ export function MemberTab({ groupId }: MemberTabProps) {
   // 소유권 이전 핸들러
   function handleTransferOwnership() {
     if (!selectedMember) {
-      alert('소유권을 이전할 멤버를 목록에서 먼저 선택해 주세요.')
+      alert(copy.members.selectTransferMember)
       return
     }
 
     if (
       confirm(
-        `'${selectedMember.nickname}' 멤버에게 그룹 소유권을 이전하시겠습니까?\n이전 후에는 관리자 권한이 MEMBER로 변경됩니다.`,
+        copy.members.transferConfirm.replace(
+          '{nickname}',
+          () => selectedMember.nickname,
+        ),
       )
     ) {
       transferOwnershipMutation.mutate(selectedMember.userId)
@@ -266,12 +207,17 @@ export function MemberTab({ groupId }: MemberTabProps) {
   // 강퇴 핸들러
   function handleKickMember() {
     if (!selectedMember) {
-      alert('강퇴할 멤버를 목록에서 클릭하여 선택해 주세요.')
+      alert(copy.members.selectKickMember)
       return
     }
 
     if (
-      confirm(`'${selectedMember.nickname}' 멤버를 그룹에서 강퇴하시겠습니까?`)
+      confirm(
+        copy.members.kickConfirm.replace(
+          '{nickname}',
+          () => selectedMember.nickname,
+        ),
+      )
     ) {
       kickMemberMutation.mutate(selectedMember)
     }
@@ -279,16 +225,14 @@ export function MemberTab({ groupId }: MemberTabProps) {
 
   // 폐쇄 핸들러
   function handleCloseGroup() {
-    if (
-      confirm('정말로 그룹을 폐쇄하시겠습니까? 이 작업은 되돌릴 수 없습니다.')
-    ) {
+    if (confirm(copy.members.closeConfirm)) {
       deleteGroupMutation.mutate()
     }
   }
 
   // 탈퇴 핸들러
   function handleLeaveGroup() {
-    if (confirm('그룹에서 정말 탈퇴하시겠습니까?')) {
+    if (confirm(copy.members.leaveConfirm)) {
       leaveGroupMutation.mutate()
     }
   }
@@ -303,97 +247,109 @@ export function MemberTab({ groupId }: MemberTabProps) {
   return (
     <VStack width="100%" gap={6}>
       {/* 1. 상단 액션 버튼 영역 */}
-      <HStack width="100%" hAlign="end" gap={2} wrap="wrap" vAlign="center">
-        {isOwner ? (
-          <>
+      {currentUserMember ? (
+        <HStack width="100%" hAlign="end" gap={2} wrap="wrap" vAlign="center">
+          {isOwner ? (
+            <>
+              <Button
+                label={copy.members.rename}
+                size="sm"
+                variant="secondary"
+                isDisabled={isActionPending}
+                icon={<Icon icon={Pencil} size="sm" />}
+                onClick={handleOpenEditNameModal}
+              />
+              <Button
+                label={
+                  transferOwnershipMutation.isPending
+                    ? copy.members.transferring
+                    : selectedMember
+                      ? copy.members.transferTo.replace(
+                          '{nickname}',
+                          () => selectedMember.nickname,
+                        )
+                      : copy.members.transfer
+                }
+                size="sm"
+                variant="secondary"
+                isDisabled={isActionPending || !selectedMember}
+                icon={<Icon icon={ArrowRightLeft} size="sm" />}
+                onClick={handleTransferOwnership}
+              />
+              <Button
+                label={
+                  kickMemberMutation.isPending
+                    ? copy.members.kicking
+                    : selectedMember
+                      ? copy.members.kickSelected.replace(
+                          '{nickname}',
+                          () => selectedMember.nickname,
+                        )
+                      : copy.members.kick
+                }
+                size="sm"
+                variant="destructive"
+                isDisabled={isActionPending || !selectedMember}
+                icon={<Icon icon={UserMinus} size="sm" />}
+                onClick={handleKickMember}
+              />
+              <Button
+                label={
+                  deleteGroupMutation.isPending
+                    ? copy.members.closing
+                    : copy.members.close
+                }
+                size="sm"
+                variant="secondary"
+                isDisabled={isActionPending}
+                icon={<Icon icon={ShieldAlert} size="sm" />}
+                onClick={handleCloseGroup}
+              />
+            </>
+          ) : (
             <Button
-              label="그룹 이름 수정"
+              label={
+                leaveGroupMutation.isPending
+                  ? copy.members.leaving
+                  : copy.members.leave
+              }
               size="sm"
               variant="secondary"
               isDisabled={isActionPending}
-              icon={<Icon icon={Pencil} size="sm" />}
-              onClick={handleOpenEditNameModal}
+              icon={<Icon icon={LogOut} size="sm" />}
+              onClick={handleLeaveGroup}
             />
-            <Button
-              label={
-                transferOwnershipMutation.isPending
-                  ? '이전 처리 중...'
-                  : selectedMember
-                    ? `'${selectedMember.nickname}'에게 소유권 이전`
-                    : '그룹 소유권 이전'
-              }
-              size="sm"
-              variant="secondary"
-              isDisabled={isActionPending || !selectedMember}
-              icon={<Icon icon={ArrowRightLeft} size="sm" />}
-              onClick={handleTransferOwnership}
-            />
-            <Button
-              label={
-                kickMemberMutation.isPending
-                  ? '강퇴 처리 중...'
-                  : selectedMember
-                    ? `'${selectedMember.nickname}' 강퇴하기`
-                    : '그룹 멤버 강퇴'
-              }
-              size="sm"
-              variant="destructive"
-              isDisabled={isActionPending || !selectedMember}
-              icon={<Icon icon={UserMinus} size="sm" />}
-              onClick={handleKickMember}
-            />
-            <Button
-              label={
-                deleteGroupMutation.isPending ? '폐쇄 처리 중...' : '그룹 폐쇄'
-              }
-              size="sm"
-              variant="secondary"
-              isDisabled={isActionPending}
-              icon={<Icon icon={ShieldAlert} size="sm" />}
-              onClick={handleCloseGroup}
-            />
-          </>
-        ) : (
-          <Button
-            label={
-              leaveGroupMutation.isPending ? '탈퇴 처리 중...' : '그룹 탈퇴'
-            }
-            size="sm"
-            variant="secondary"
-            isDisabled={isActionPending}
-            icon={<Icon icon={LogOut} size="sm" />}
-            onClick={handleLeaveGroup}
-          />
-        )}
-      </HStack>
+          )}
+        </HStack>
+      ) : null}
 
       {/* 2. 상태별 멤버 목록 */}
-      {groupQuery.isPending ? (
+      {currentUserQuery.isPending || (currentUserId && groupQuery.isPending) ? (
         <MemberListSkeleton />
-      ) : groupQuery.isError ? (
+      ) : isAuthRequired || currentUserQuery.isError || groupQuery.isError ? (
         <Banner
           role={isAuthRequired ? 'status' : 'alert'}
           status={isAuthRequired ? 'info' : 'error'}
-          title={
-            isAuthRequired
-              ? '로그인이 필요한 서비스입니다.'
-              : '멤버 정보를 불러오는 데 실패했습니다.'
-          }
+          title={isAuthRequired ? copy.authRequired : copy.members.loadError}
           endContent={
             isAuthRequired ? (
               <Button
-                label="로그인"
+                label={copy.login}
                 href="/login"
                 size="sm"
                 variant="secondary"
               />
             ) : (
               <Button
-                label="다시 시도"
+                label={copy.retry}
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  void groupQuery.refetch()
+                  if (currentUserQuery.isError) {
+                    void currentUserQuery.refetch()
+                  } else {
+                    void groupQuery.refetch()
+                  }
                 }}
               />
             )
@@ -401,8 +357,8 @@ export function MemberTab({ groupId }: MemberTabProps) {
         />
       ) : !groupDetail || groupDetail.members.length === 0 ? (
         <EmptyState
-          title="등록된 멤버가 없습니다."
-          description="아직 그룹에 참여한 멤버가 없습니다."
+          title={copy.members.emptyTitle}
+          description={copy.members.emptyDescription}
           icon={<Icon icon={Users} size="lg" color="secondary" />}
           headingLevel={2}
         />
@@ -410,9 +366,12 @@ export function MemberTab({ groupId }: MemberTabProps) {
         <List
           header={
             <HStack vAlign="center" gap={2}>
-              <Heading level={2}>참여 멤버 목록</Heading>
+              <Heading level={2}>{copy.members.title}</Heading>
               <Badge
-                label={`${String(groupDetail.members.length)}명`}
+                label={(groupDetail.members.length === 1
+                  ? copy.members.countOne
+                  : copy.members.count
+                ).replace('{count}', String(groupDetail.members.length))}
                 variant="neutral"
               />
             </HStack>
@@ -420,86 +379,83 @@ export function MemberTab({ groupId }: MemberTabProps) {
           density="balanced"
           hasDividers
         >
-          {groupDetail.members.map((member) => {
+          {sortedMembers.map((member) => {
             const isMemberOwner = member.role === 'OWNER'
-            const isSelected = selectedMember?.userId === member.userId
-            const isHovered = hoveredUserId === member.userId
+            const canSelect = isOwner && !isMemberOwner
+            const isSelected =
+              canSelect && selectedMember?.userId === member.userId
 
             return (
-              <div
+              <ListItem
                 key={member.userId}
-                onClick={() => {
-                  if (isOwner && !isMemberOwner) {
-                    if (isSelected) {
-                      setSelectedMember(null)
-                    } else {
-                      setSelectedMember({
-                        userId: member.userId,
-                        nickname: member.nickname,
-                      })
+                label={member.nickname}
+                isSelected={isSelected}
+                isDisabled={canSelect && isActionPending}
+                {...(canSelect
+                  ? {
+                      onClick: () => {
+                        setSelectedMember(
+                          isSelected
+                            ? null
+                            : {
+                                userId: member.userId,
+                                nickname: member.nickname,
+                              },
+                        )
+                      },
                     }
-                  }
-                }}
-                onMouseEnter={() => {
-                  setHoveredUserId(member.userId)
-                }}
-                onMouseLeave={() => {
-                  setHoveredUserId(null)
-                }}
-                style={{
-                  cursor: isOwner && !isMemberOwner ? 'pointer' : 'default',
-                  userSelect: 'none',
-                  backgroundColor: isSelected
-                    ? 'var(--color-accent-muted)'
-                    : isHovered
-                      ? 'var(--color-overlay-hover)'
-                      : 'transparent',
-                  boxShadow: isSelected
-                    ? 'var(--shadow-inset-selected)'
-                    : undefined,
-                  borderRadius: '8px',
-                  transition: 'background-color 0.15s ease',
-                }}
-                title={
-                  isOwner && !isMemberOwner
+                  : {})}
+                aria-description={
+                  canSelect
                     ? isSelected
-                      ? '클릭하여 선택 해제'
-                      : '클릭하여 강퇴/소유권 이전 대상으로 선택'
+                      ? copy.members.deselectHint
+                      : copy.members.selectHint
                     : undefined
                 }
-              >
-                <ListItem
-                  label={member.nickname}
-                  description={`User ID: ${member.userId}`}
-                  startContent={
-                    <Icon
-                      icon={isMemberOwner ? Crown : User}
-                      size="sm"
-                      color={
-                        isMemberOwner
-                          ? 'accent'
-                          : isHovered || isSelected
-                            ? 'accent'
-                            : 'secondary'
-                      }
-                    />
-                  }
-                  endContent={
-                    <HStack vAlign="center" gap={2}>
-                      {isSelected && (
-                        <HStack vAlign="center" gap={1}>
-                          <Icon icon={Check} size="xsm" color="accent" />
-                          <Badge label="선택됨" variant="neutral" />
-                        </HStack>
-                      )}
-                      <Badge
-                        label={isMemberOwner ? 'OWNER' : 'MEMBER'}
-                        variant={isMemberOwner ? 'blue' : 'neutral'}
-                      />
-                    </HStack>
-                  }
-                />
-              </div>
+                description={
+                  member.email ? (
+                    <Text
+                      type="supporting"
+                      display="block"
+                      className="break-all"
+                    >
+                      {member.email}
+                    </Text>
+                  ) : undefined
+                }
+                startContent={
+                  <Icon
+                    icon={isMemberOwner ? Crown : User}
+                    size="sm"
+                    color={isMemberOwner || isSelected ? 'accent' : 'secondary'}
+                  />
+                }
+                endContent={
+                  <VStack
+                    as="span"
+                    hAlign="end"
+                    gap={1}
+                    className="sm:flex-row sm:items-center sm:gap-2"
+                  >
+                    {isSelected && (
+                      <HStack as="span" vAlign="center" gap={1}>
+                        <Icon icon={Check} size="xsm" color="accent" />
+                        <Text type="supporting" color="accent">
+                          {copy.members.selected}
+                        </Text>
+                      </HStack>
+                    )}
+                    <Text
+                      type="supporting"
+                      color={isMemberOwner ? 'accent' : 'secondary'}
+                    >
+                      {isMemberOwner
+                        ? copy.memberRoles.owner
+                        : copy.memberRoles.member}
+                    </Text>
+                  </VStack>
+                }
+              />
             )
           })}
         </List>
@@ -507,18 +463,19 @@ export function MemberTab({ groupId }: MemberTabProps) {
 
       {/* 3. 그룹 이름 수정 다이얼로그 */}
       <Dialog
-        isOpen={isEditNameModalOpen}
+        aria-label={copy.members.rename}
+        isOpen={isOwner && isEditNameModalOpen}
         onOpenChange={(open) => {
           if (!open) handleCloseEditNameModal()
         }}
       >
         <VStack gap={4} padding={4}>
-          <h2>그룹 이름 수정</h2>
-          <Text type="body">변경할 새로운 그룹 이름을 입력해 주세요.</Text>
+          <Heading level={2}>{copy.members.rename}</Heading>
+          <Text type="body">{copy.members.renameDescription}</Text>
 
           <TextInput
-            label="그룹 이름"
-            placeholder="예: 알고리즘 마스터"
+            label={copy.members.nameLabel}
+            placeholder={copy.members.namePlaceholder}
             value={editGroupName}
             onChange={(valOrEvent: unknown) => {
               if (typeof valOrEvent === 'string') {
@@ -541,13 +498,15 @@ export function MemberTab({ groupId }: MemberTabProps) {
 
           <HStack gap={2} hAlign="end" width="100%">
             <Button
-              label="취소"
+              label={copy.members.cancel}
               variant="secondary"
               onClick={handleCloseEditNameModal}
             />
             <Button
               label={
-                updateGroupNameMutation.isPending ? '수정 중...' : '수정하기'
+                updateGroupNameMutation.isPending
+                  ? copy.members.renaming
+                  : copy.members.renameSubmit
               }
               variant="primary"
               isDisabled={
@@ -563,11 +522,18 @@ export function MemberTab({ groupId }: MemberTabProps) {
 }
 
 function MemberListSkeleton() {
+  const copy = useTranslations().groups.members
   return (
-    <VStack role="status" aria-live="polite" gap={3} width="100%">
-      <Skeleton width="30%" height={24} radius={2} />
-      <Skeleton width="100%" height={48} radius={2} />
-      <Skeleton width="100%" height={48} radius={2} />
+    <VStack
+      role="status"
+      aria-label={copy.loading}
+      aria-live="polite"
+      gap={3}
+      width="100%"
+    >
+      <Skeleton width="30%" height="var(--spacing-6)" radius={2} />
+      <Skeleton width="100%" height="var(--spacing-12)" radius={2} />
+      <Skeleton width="100%" height="var(--spacing-12)" radius={2} />
     </VStack>
   )
 }
