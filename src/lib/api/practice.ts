@@ -76,8 +76,9 @@ export function mapPractice(response: PracticeResponse): Practice {
   return practice
 }
 
-export function useGroupPractices(groupId: string) {
+export function useGroupPractices(groupId: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['groups', groupId, 'practices'],
     queryFn: async () => {
       const response = await apiClient<PracticeResponse[]>(
@@ -143,16 +144,20 @@ export function useCreatePractice(groupId: string) {
   })
 }
 
+export const deletePracticeKey = (groupId: string) =>
+  ['deletePractice', groupId] as const
+
 export function useDeletePractice(groupId: string) {
   const queryClient = useQueryClient()
 
   return useMutation({
+    mutationKey: deletePracticeKey(groupId),
     mutationFn: (practiceId: string) =>
       apiClient(`/groups/${groupId}/practices/${practiceId}`, {
         method: 'DELETE',
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
+      return queryClient.invalidateQueries({
         queryKey: ['groups', groupId, 'practices'],
       })
     },

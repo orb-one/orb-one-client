@@ -1,3 +1,5 @@
+import { EmptyState } from '@astryxdesign/core/EmptyState'
+import { useTranslations } from '@/lib/i18n/use-translations'
 import { Button } from '@astryxdesign/core/Button'
 import { Icon } from '@astryxdesign/core/Icon'
 import { Table, proportional, pixel } from '@astryxdesign/core/Table'
@@ -20,12 +22,9 @@ export function PracticeDetailTable({
   onDeleteProblem,
   deletingProblemIds = [],
 }: PracticeDetailTableProps) {
+  const copy = useTranslations().groups.detail
   if (!practice.problems || practice.problems.length === 0) {
-    return (
-      <div className="text-secondary border-border rounded-lg border p-8 text-center">
-        <Text>등록된 문제가 없습니다.</Text>
-      </div>
-    )
+    return <EmptyState headingLevel={2} title={copy.emptyProblems} />
   }
 
   return (

@@ -1,5 +1,5 @@
 import { getProblemReferenceErrorMessage } from '@/lib/problems/problem-reference-errors'
-import { Banner } from '@astryxdesign/core/Banner'
+import { GroupQueryError } from '@/components/groups/group-query-error'
 import { Button } from '@astryxdesign/core/Button'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { HStack } from '@astryxdesign/core/HStack'
@@ -49,6 +49,15 @@ export function ProblemSetTab({ groupId }: ProblemSetTabProps) {
   const problemSets = problemSetsQuery.data?.items ?? []
   const totalPages = problemSetsQuery.data?.totalPages ?? 1
 
+  // 삭제로 마지막 페이지가 사라지면 서버가 반환한 유효 범위로 이동한다.
+  if (
+    problemSetsQuery.isSuccess &&
+    !problemSetsQuery.isPlaceholderData &&
+    currentPage > totalPages
+  ) {
+    setCurrentPage(totalPages)
+  }
+
   // 문제집 생성
   const createProblemSetMutation = useMutation<
     ProblemSetCreateResponse,
@@ -82,7 +91,7 @@ export function ProblemSetTab({ groupId }: ProblemSetTabProps) {
     onSuccess: (_, variables) => {
       alert(`'${variables.name}' 문제집이 성공적으로 삭제되었습니다.`)
 
-      void queryClient.invalidateQueries({
+      return queryClient.invalidateQueries({
         queryKey: ['problemSets', groupId],
       })
     },
@@ -112,6 +121,11 @@ export function ProblemSetTab({ groupId }: ProblemSetTabProps) {
     problemSetId: string,
     problemSetName: string,
   ) {
+    if (
+      deleteProblemSetMutation.isPending ||
+      problemSetsQuery.isPlaceholderData
+    )
+      return
     if (confirm(`'${problemSetName}' 문제집을 정말 삭제하시겠습니까?`)) {
       deleteProblemSetMutation.mutate({
         problemSetId,
@@ -130,6 +144,15 @@ export function ProblemSetTab({ groupId }: ProblemSetTabProps) {
     })
   }
 
+  if (problemSetsQuery.isError)
+    return (
+      <GroupQueryError
+        resource="problemSets"
+        error={problemSetsQuery.error}
+        onRetry={() => void problemSetsQuery.refetch()}
+      />
+    )
+
   return (
     <VStack width="100%" gap={6}>
       <HStack width="100%" hAlign="end">
@@ -144,22 +167,6 @@ export function ProblemSetTab({ groupId }: ProblemSetTabProps) {
 
       {problemSetsQuery.isPending ? (
         <Skeleton width="100%" height={48} radius={2} />
-      ) : problemSetsQuery.isError ? (
-        <Banner
-          role="alert"
-          status="error"
-          title="문제집 목록을 불러오는 데 실패했습니다."
-          endContent={
-            <Button
-              label="다시 시도"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                void problemSetsQuery.refetch()
-              }}
-            />
-          }
-        />
       ) : problemSets.length === 0 ? (
         <EmptyState
           title="등록된 문제집이 없습니다."
@@ -192,7 +199,10 @@ export function ProblemSetTab({ groupId }: ProblemSetTabProps) {
                       label={isDeletingThis ? '삭제 중...' : '삭제'}
                       size="sm"
                       variant="destructive"
-                      isDisabled={deleteProblemSetMutation.isPending}
+                      isDisabled={
+                        deleteProblemSetMutation.isPending ||
+                        problemSetsQuery.isPlaceholderData
+                      }
                       icon={<Icon icon={Trash2} size="sm" />}
                       onClick={(event) => {
                         event.stopPropagation()

@@ -354,6 +354,21 @@ it('transfers ownership to the selected ID when member nicknames match', async (
   expect(kickGroupMember).not.toHaveBeenCalled()
 })
 
+it('submits a new group name only once while the request is pending', async () => {
+  vi.mocked(updateGroupName).mockImplementation(
+    () => new Promise(() => undefined),
+  )
+  renderMembers()
+  await userEvent.click(
+    await screen.findByRole('button', { name: '그룹 이름 수정' }),
+  )
+  const input = screen.getByRole('textbox', { name: '그룹 이름' })
+  await userEvent.clear(input)
+  await userEvent.type(input, '새 이름{Enter}{Enter}')
+  expect(updateGroupName).toHaveBeenCalledOnce()
+  expect(input).toBeDisabled()
+})
+
 it('translates member controls, confirmations and rename feedback when the locale changes', async () => {
   renderMembers()
   await screen.findByRole('heading', { name: '참여 멤버 목록' })

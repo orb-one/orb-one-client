@@ -395,7 +395,39 @@ export const messages = {
     groups: {
       title: '그룹 목록',
       memberRoles: { owner: '소유자', member: '멤버' },
+      queryErrors: {
+        forbidden: '조회 권한이 없습니다.',
+        group: {
+          loadError: '그룹 정보를 불러오지 못했습니다.',
+          notFound: '그룹을 찾을 수 없습니다.',
+        },
+        practices: {
+          loadError: '연습 목록을 불러오지 못했습니다.',
+          notFound: '그룹을 찾을 수 없습니다.',
+        },
+        practice: {
+          loadError: '연습 정보를 불러오지 못했습니다.',
+          notFound: '연습을 찾을 수 없습니다.',
+        },
+        problemSets: {
+          loadError: '문제집 목록을 불러오는 데 실패했습니다.',
+          notFound: '그룹을 찾을 수 없습니다.',
+        },
+        problemSet: {
+          loadError: '문제 목록을 불러오지 못했습니다.',
+          notFound: '문제집을 찾을 수 없습니다.',
+        },
+      },
       detail: {
+        title: '그룹 상세',
+        practiceDeleted: '연습이 삭제되었습니다.',
+        deletePracticeError: '연습 삭제에 실패했습니다.',
+        practiceTitle: '연습 상세',
+        problemSetTitle: '문제집 상세',
+        emptyPractices: '생성된 연습이 없습니다.',
+        emptyProblems: '등록된 문제가 없습니다.',
+        loadingPractices: '연습 목록을 불러오는 중',
+        loadingPractice: '연습 정보를 불러오는 중',
         backToGroups: '그룹 목록으로 돌아가기',
         problemSets: '문제집',
         practices: '연습',
@@ -882,7 +914,39 @@ export const messages = {
     groups: {
       title: 'Group List',
       memberRoles: { owner: 'Owner', member: 'Member' },
+      queryErrors: {
+        forbidden: 'You do not have permission to view this content.',
+        group: {
+          loadError: 'Could not load the group.',
+          notFound: 'Group not found.',
+        },
+        practices: {
+          loadError: 'Could not load practices.',
+          notFound: 'Group not found.',
+        },
+        practice: {
+          loadError: 'Could not load the practice.',
+          notFound: 'Practice not found.',
+        },
+        problemSets: {
+          loadError: 'Could not load problem sets.',
+          notFound: 'Group not found.',
+        },
+        problemSet: {
+          loadError: 'Could not load the problems.',
+          notFound: 'Problem set not found.',
+        },
+      },
       detail: {
+        title: 'Group details',
+        practiceDeleted: 'Practice deleted.',
+        deletePracticeError: 'Could not delete the practice.',
+        practiceTitle: 'Practice details',
+        problemSetTitle: 'Problem set details',
+        emptyPractices: 'No practices yet.',
+        emptyProblems: 'No problems yet.',
+        loadingPractices: 'Loading practices',
+        loadingPractice: 'Loading practice details',
         backToGroups: 'Back to groups',
         problemSets: 'Problem sets',
         practices: 'Practices',

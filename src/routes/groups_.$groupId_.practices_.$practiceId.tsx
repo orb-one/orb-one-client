@@ -12,6 +12,10 @@ import { Icon } from '@astryxdesign/core/Icon'
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useToast } from '@astryxdesign/core/Toast'
+import { Skeleton } from '@astryxdesign/core/Skeleton'
+import { HStack } from '@astryxdesign/core/HStack'
+import { GroupQueryError } from '@/components/groups/group-query-error'
+import { useTranslations } from '@/lib/i18n/use-translations'
 import { PageBackLink } from '@/components/navigation/page-back-link'
 import { getReadableErrorMessage } from '@/lib/api/error-message'
 import { useMutationState } from '@tanstack/react-query'
@@ -25,7 +29,9 @@ export const Route = createFileRoute(
 
 function PracticeDetailPage() {
   const { groupId, practiceId } = Route.useParams()
-  const { data: practice, isLoading } = usePracticeDetail(groupId, practiceId)
+  const copy = useTranslations().groups.detail
+  const practiceQuery = usePracticeDetail(groupId, practiceId)
+  const practice = practiceQuery.isSuccess ? practiceQuery.data : undefined
 
   const [isDeleteMode, setIsDeleteMode] = useState(false)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
@@ -65,37 +71,45 @@ function PracticeDetailPage() {
         paddingBlock={10}
       >
         <Stack gap={6}>
-          <div className="flex flex-col gap-2">
+          <VStack gap={2} width="100%">
             <PageBackLink
               href={`/groups/${encodeURIComponent(groupId)}?tab=practice`}
               label="연습 목록으로 돌아가기"
             />
-            <div className="flex items-end justify-between">
-              <Heading level={1}>{practice?.title ?? '연습 이름'}</Heading>
-
-              <div className="flex gap-2">
-                <Button
-                  label={isDeleteMode ? '삭제 취소' : '문제 삭제'}
-                  size="sm"
-                  variant="secondary"
-                  icon={!isDeleteMode && <Icon icon={Trash2} size="sm" />}
-                  onClick={() => {
-                    setIsDeleteMode(!isDeleteMode)
-                  }}
-                />
-                <Button
-                  label="문제 추가"
-                  isDisabled={!practice || isLoading}
-                  size="sm"
-                  variant="primary"
-                  icon={<Icon icon={Plus} size="sm" />}
-                  onClick={() => {
-                    setIsAddModalOpen(true)
-                  }}
-                />
-              </div>
-            </div>
-          </div>
+            <HStack
+              hAlign="between"
+              vAlign="center"
+              width="100%"
+              wrap="wrap"
+              gap={2}
+            >
+              <Heading level={1}>
+                {practice?.title ?? copy.practiceTitle}
+              </Heading>
+              {practice && (
+                <HStack gap={2}>
+                  <Button
+                    label={isDeleteMode ? '삭제 취소' : '문제 삭제'}
+                    size="sm"
+                    variant="secondary"
+                    icon={!isDeleteMode && <Icon icon={Trash2} size="sm" />}
+                    onClick={() => {
+                      setIsDeleteMode(!isDeleteMode)
+                    }}
+                  />
+                  <Button
+                    label="문제 추가"
+                    size="sm"
+                    variant="primary"
+                    icon={<Icon icon={Plus} size="sm" />}
+                    onClick={() => {
+                      setIsAddModalOpen(true)
+                    }}
+                  />
+                </HStack>
+              )}
+            </HStack>
+          </VStack>
 
           {practice && (
             <Text type="supporting">
@@ -103,40 +117,46 @@ function PracticeDetailPage() {
             </Text>
           )}
 
-          <div className="border-border bg-surface overflow-x-auto rounded-lg border">
-            {isLoading ? (
-              <div className="text-secondary p-8 text-center">
-                <Text>로딩 중...</Text>
-              </div>
-            ) : practice ? (
-              <PracticeDetailTable
-                practice={practice}
-                isDeleteMode={isDeleteMode}
-                deletingProblemIds={deletingProblemIds}
-                onDeleteProblem={(problemId) => {
-                  void handleDeleteProblem(problemId)
-                }}
-              />
-            ) : (
-              <div className="text-secondary p-8 text-center">
-                <Text>연습 정보를 찾을 수 없습니다.</Text>
-              </div>
-            )}
-          </div>
+          {practiceQuery.isPending ? (
+            <VStack
+              role="status"
+              aria-label={copy.loadingPractice}
+              width="100%"
+            >
+              <Skeleton width="100%" height={48} />
+            </VStack>
+          ) : practiceQuery.isError ? (
+            <GroupQueryError
+              resource="practice"
+              error={practiceQuery.error}
+              onRetry={() => void practiceQuery.refetch()}
+            />
+          ) : (
+            <PracticeDetailTable
+              practice={practiceQuery.data}
+              isDeleteMode={isDeleteMode}
+              deletingProblemIds={deletingProblemIds}
+              onDeleteProblem={(problemId) => {
+                void handleDeleteProblem(problemId)
+              }}
+            />
+          )}
         </Stack>
       </VStack>
 
-      <AddPracticeProblemModal
-        groupId={groupId}
-        practiceId={practiceId}
-        existingProblemIds={
-          practice?.problems?.map((problem) => problem.problemId) ?? []
-        }
-        isOpen={isAddModalOpen}
-        onClose={() => {
-          setIsAddModalOpen(false)
-        }}
-      />
+      {practice && (
+        <AddPracticeProblemModal
+          groupId={groupId}
+          practiceId={practiceId}
+          existingProblemIds={
+            practice.problems?.map((problem) => problem.problemId) ?? []
+          }
+          isOpen={isAddModalOpen}
+          onClose={() => {
+            setIsAddModalOpen(false)
+          }}
+        />
+      )}
     </Center>
   )
 }

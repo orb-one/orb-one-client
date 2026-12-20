@@ -119,6 +119,18 @@ it('shows the global rate limit toast when the access check returns 429', async 
   expect(navigate).not.toHaveBeenCalled()
 })
 
+it('submits a new group only once while the request is pending', async () => {
+  vi.mocked(createGroup).mockImplementation(() => new Promise(() => undefined))
+  renderPage()
+  await userEvent.click(
+    await screen.findByRole('button', { name: '그룹 만들기' }),
+  )
+  const input = screen.getByRole('textbox', { name: '그룹 이름' })
+  await userEvent.type(input, '테스트 그룹{Enter}{Enter}')
+  expect(createGroup).toHaveBeenCalledOnce()
+  expect(input).toBeDisabled()
+})
+
 it('translates group metadata, creation controls and success feedback in English', async () => {
   useAppStore.getState().setLocale('en')
   vi.mocked(createGroup).mockResolvedValue({
